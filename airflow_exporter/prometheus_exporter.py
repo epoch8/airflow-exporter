@@ -197,8 +197,8 @@ def get_dag_duration_info() -> List[DagDurationInfo]:
 
     driver = Session.bind.driver  # type: ignore
     durations = {
-        "pysqlite": func.julianday(
-            func.current_timestamp() - func.julianday(DagRun.start_date)
+        "pysqlite": (
+            func.julianday(func.current_timestamp()) - func.julianday(DagRun.start_date)
         )
         * 86400.0,
         "mysqldb": func.timestampdiff(text("second"), DagRun.start_date, func.now()),
@@ -229,7 +229,7 @@ def get_dag_duration_info() -> List[DagDurationInfo]:
             if driver in ("mysqldb", "mysqlconnector", "pysqlite"):
                 dag_duration = i.duration
             else:
-                dag_duration = i.duration.seconds
+                dag_duration = i.duration.total_seconds()
 
             res.append(DagDurationInfo(dag_id=i.dag_id, duration=dag_duration))
 
