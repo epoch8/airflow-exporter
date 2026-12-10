@@ -1,6 +1,11 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+- Switch type checker from `mypy` to `ty`, add `ruff` linting, and modernize
+  codebase to Python 3.9 standards
+
 ## 2.2.0
 
 - Fix API server workers getting stuck on large DAGs: read DAG labels from the

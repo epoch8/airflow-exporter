@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "mkhl.direnv",
+    "ms-python.python",
+    "astral-sh.ty",
+    "charliermarsh.ruff"
+  ]
+}

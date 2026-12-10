@@ -1,16 +1,17 @@
 import os
 import sys
+import time
+
 import requests
 from prometheus_client.parser import text_string_to_metric_families
 from requests.exceptions import ConnectionError
-import time
 
 AIRFLOW_BASE_URL = os.environ.get("AIRFLOW_BASE_URL", "http://localhost:8080")
 
 HEALTH_ENDPOINT = f"{AIRFLOW_BASE_URL}/api/v2/monitor/health"
 METRICS_ENDPOINT = f"{AIRFLOW_BASE_URL}/admin/metrics/"
 
-for i in range(120):
+for _ in range(120):
     try:
         res = requests.get(HEALTH_ENDPOINT)
         if res.status_code == 200:
@@ -40,6 +41,8 @@ dummy_dag_labels = [
     for sample in family.samples
     if sample.name == "airflow_dag_status" and sample.labels["dag_id"] == "dummy_dag"
 ]
-if not dummy_dag_labels or not all(expected_labels.items() <= labels.items() for labels in dummy_dag_labels):
+if not dummy_dag_labels or not all(
+    expected_labels.items() <= labels.items() for labels in dummy_dag_labels
+):
     print("Dag labels are missing from airflow_dag_status")
     sys.exit(1)
