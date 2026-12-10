@@ -18,7 +18,8 @@
 		"vscode": {
 			"extensions": [
 				"ms-python.python",
-				"ms-python.mypy-type-checker"
+				"astral-sh.ty",
+				"charliermarsh.ruff"
 			]
 		}
 	}

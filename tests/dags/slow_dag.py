@@ -1,8 +1,10 @@
 from datetime import datetime, timedelta
-from airflow import DAG
-from airflow.operators.empty import EmptyOperator as DummyOperator
-from airflow.operators.bash import BashOperator
 
+from airflow.providers.standard.operators.bash import BashOperator
+from airflow.providers.standard.operators.empty import (
+    EmptyOperator as DummyOperator,
+)
+from airflow.sdk import DAG
 
 default_args = {
     'owner': 'owner',
@@ -19,7 +21,7 @@ dag = DAG(
     dag_id='slow_dag',
     default_args=default_args,
     catchup=False,
-    params={
+    params={  # ty: ignore[invalid-argument-type]
         'labels': {
             'kind': 'slow'
         }
