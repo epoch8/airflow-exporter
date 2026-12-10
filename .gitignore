@@ -12,7 +12,7 @@ dist/
 build/
 *.egg-info
 .venv/
-.mypy_cache/
+.ruff_cache/
 pythonenv*/
 .venv/
 

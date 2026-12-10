@@ -15,7 +15,7 @@ nix develop                # newest version in the matrix
 The first entry builds `.envs/af-<version>/` (venv + `AIRFLOW_HOME`). Later
 entries reuse it. Inside the shell:
 
-- `airflow`, `python`, `pytest` and `mypy` come from that version's venv.
+- `airflow`, `python`, `pytest`, `ty` and `ruff` come from that version's venv.
 - The exporter is installed in editable mode, so code changes are picked up
   on the next Airflow restart, e.g. `airflow api-server` and then
   http://localhost:8080/admin/metrics/.
@@ -42,7 +42,7 @@ export AF_SHELL=af-3_1_8
 
 `.envrc` keeps `.envs/current` pointing at the active version.
 
-In VS Code, install the recommended extensions (`mkhl.direnv`, Python, Mypy).
+In VS Code, install the recommended extensions (`mkhl.direnv`, Python, ty, Ruff).
 The direnv extension loads the environment into VS Code and its terminals.
 The workspace settings point the Python interpreter at
 `.envs/current/venv/bin/python`. After changing `.envrc.local`, run
