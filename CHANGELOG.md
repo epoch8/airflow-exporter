@@ -1,6 +1,12 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 2.2.1
+
+- Fix `airflow_dag_run_duration` losing whole days on Postgres (use
+  `total_seconds()` instead of `.seconds`) and returning empty/`NULL` on SQLite
+  (subtract two `julianday()` calls). Reported and suggested by Jeetu SK.
+
 ## 2.2.0
 
 - Fix API server workers getting stuck on large DAGs: read DAG labels from the
