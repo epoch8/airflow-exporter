@@ -2,8 +2,9 @@ import itertools
 import json
 import logging
 import zlib
+from collections.abc import Generator
 from dataclasses import dataclass
-from typing import Any, Dict, Generator, List, Tuple
+from typing import Any
 
 from airflow.models import DagModel, DagRun, TaskInstance
 from airflow.models.serialized_dag import SerializedDagModel
@@ -21,8 +22,8 @@ from prometheus_client import REGISTRY, generate_latest
 from prometheus_client.core import GaugeMetricFamily, Metric
 from prometheus_client.registry import Collector
 from prometheus_client.samples import Sample
-from sqlalchemy import func, text  # type: ignore
-from sqlalchemy.orm import Session  # type: ignore
+from sqlalchemy import func, text
+from sqlalchemy.orm import Session
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ class DagStatusInfo:
     owner: str
 
 
-def get_dag_status_info(session: Session) -> List[DagStatusInfo]:
+def get_dag_status_info(session: Session) -> list[DagStatusInfo]:
     """get dag info
     :return dag_info
     """
@@ -62,24 +63,36 @@ def get_dag_status_info(session: Session) -> List[DagStatusInfo]:
     )
 
     res = [
-        DagStatusInfo(dag_id=i.dag_id, status=i.state, cnt=i.cnt, paused=str(i.is_paused).lower(), owner=i.owners)
+        DagStatusInfo(
+            dag_id=i.dag_id,
+            status=i.state,
+            cnt=i.cnt,
+            paused=str(i.is_paused).lower(),
+            owner=i.owners,
+        )
         for i in sql_res
     ]
 
     return res
 
 
-def get_last_dagrun_info(session: Session) -> List[DagStatusInfo]:
+def get_last_dagrun_info(session: Session) -> list[DagStatusInfo]:
     """get last_dagrun info
     :return last_dagrun_info
     """
-    last_dagrun_query = session.query(
-        DagRun.dag_id,
-        DagRun.state,
-        func.row_number()
-        .over(partition_by=DagRun.dag_id, order_by=DagRun.updated_at.desc().nullslast())  # type: ignore
-        .label("row_number"),
-    ).subquery()
+    last_dagrun_query = (
+        session.query(
+            DagRun.dag_id,
+            DagRun.state,
+            func.row_number()
+            .over(
+                partition_by=DagRun.dag_id,
+                order_by=DagRun.updated_at.desc().nullslast(),
+            )
+            .label("row_number"),
+        )
+        .subquery()
+    )
 
     sql_res = (
         session.query(
@@ -95,7 +108,13 @@ def get_last_dagrun_info(session: Session) -> List[DagStatusInfo]:
     )
 
     res = [
-        DagStatusInfo(dag_id=i.dag_id, status=i.state, cnt=1, paused="true" if i.is_paused else "false", owner=i.owners)
+        DagStatusInfo(
+            dag_id=i.dag_id,
+            status=i.state,
+            cnt=1,
+            paused="true" if i.is_paused else "false",
+            owner=i.owners,
+        )
         for i in sql_res
     ]
 
@@ -111,7 +130,7 @@ class TaskStatusInfo:
     owner: str
 
 
-def get_task_status_info(session: Session) -> List[TaskStatusInfo]:
+def get_task_status_info(session: Session) -> list[TaskStatusInfo]:
     """get task info
     :return task_info
     """
@@ -160,7 +179,7 @@ class DagDurationInfo:
     duration: float
 
 
-def get_dag_duration_info(session: Session) -> List[DagDurationInfo]:
+def get_dag_duration_info(session: Session) -> list[DagDurationInfo]:
     """get duration of currently running DagRuns
     :return dag_info
     """
@@ -182,9 +201,7 @@ def get_dag_duration_info(session: Session) -> List[DagDurationInfo]:
     duration = durations.get(driver, durations["default"])
 
     sql_res = (
-        session.query(
-            DagRun.dag_id, func.max(duration).label("duration")
-        )
+        session.query(DagRun.dag_id, func.max(duration).label("duration"))
         .group_by(DagRun.dag_id)
         .filter(DagRun.state == State.RUNNING, ~DagModel.is_stale)
         .join(DagModel, DagModel.dag_id == DagRun.dag_id)
@@ -207,17 +224,18 @@ def get_dag_duration_info(session: Session) -> List[DagDurationInfo]:
 
 DAG_LABELS_BATCH_SIZE = 50
 
-# dag_id -> (dag_hash, labels), so a Dag is only decoded again when its serialized version changes
-_dag_labels_cache: Dict[str, Tuple[str, Dict[str, str]]] = {}
+# dag_id -> (dag_hash, labels), so a Dag is only decoded again
+# when its serialized version changes
+_dag_labels_cache: dict[str, tuple[str, dict[str, str]]] = {}
 
 
-def _extract_labels(serialized_data: Any) -> Dict[str, str]:
+def _extract_labels(serialized_data: Any) -> dict[str, str]:
     if isinstance(serialized_data, str):
         serialized_data = json.loads(serialized_data)
 
     encoded_params = (serialized_data or {}).get("dag", {}).get("params")
     if not encoded_params:
-        return dict()
+        return {}
 
     # Decode only the Dag-level params instead of the whole Dag.
     # Use dump() to safely get params (suppresses validation errors)
@@ -232,7 +250,7 @@ def _extract_labels(serialized_data: Any) -> Dict[str, str]:
     return labels
 
 
-def get_all_dag_labels(session: Session) -> Dict[str, Dict[str, str]]:
+def get_all_dag_labels(session: Session) -> dict[str, dict[str, str]]:
     """get labels of all active dags
     :return labels by dag_id
     """
@@ -264,10 +282,12 @@ def get_all_dag_labels(session: Session) -> Dict[str, Dict[str, str]]:
     changed_ids = [
         i.id
         for i in latest_versions
-        if i.dag_id not in _dag_labels_cache or _dag_labels_cache[i.dag_id][0] != i.dag_hash
+        if i.dag_id not in _dag_labels_cache
+        or _dag_labels_cache[i.dag_id][0] != i.dag_hash
     ]
 
     for start in range(0, len(changed_ids), DAG_LABELS_BATCH_SIZE):
+        batch_ids = changed_ids[start : start + DAG_LABELS_BATCH_SIZE]
         sql_res = (
             session.query(
                 SerializedDagModel.dag_id,
@@ -275,7 +295,7 @@ def get_all_dag_labels(session: Session) -> Dict[str, Dict[str, str]]:
                 SerializedDagModel._data,
                 SerializedDagModel._data_compressed,
             )
-            .filter(SerializedDagModel.id.in_(changed_ids[start : start + DAG_LABELS_BATCH_SIZE]))
+            .filter(SerializedDagModel.id.in_(batch_ids))
             .all()
         )
 
@@ -419,7 +439,7 @@ async def metrics():
 
 fastapi_app.include_router(metrics_router, prefix="/metrics")
 
-FASTAPI_APP = {
+FASTAPI_APP: Any = {
     "app": fastapi_app,
     "name": "Prometheus metrics",
     "url_prefix": "/admin",
@@ -429,4 +449,4 @@ class AirflowPrometheusPlugins(AirflowPlugin):
     """plugin for show metrics"""
 
     name = "airflow_prometheus_plugin"
-    fastapi_apps = [FASTAPI_APP]  # type: ignore
+    fastapi_apps = [FASTAPI_APP]

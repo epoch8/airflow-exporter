@@ -34,7 +34,8 @@ dev = [
     "pytest>=7.0",
     "requests",
     "types-requests",
-    "mypy>=1.0",
+    "ty",
+    "ruff",
 ]
 
 [build-system]
@@ -49,3 +50,9 @@ local_scheme = "no-local-version"
 
 [tool.hatch.build.targets.wheel]
 packages = ["airflow_exporter"]
+
+[tool.ruff]
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C4"]
