@@ -9,67 +9,29 @@ on:
       - '*'
 
 jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: matrix
+        run: echo "matrix=$(jq -c . ci/matrix.json)" >> "$GITHUB_OUTPUT"
 
   test:
-
-    runs-on: ubuntu-latest
-
+    needs: matrix
+    runs-on: ubuntu-24.04
+    name: Airflow ${{ matrix.airflow }} / Python ${{ matrix.python }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - airflow-version: "3.0.6"
-            python-version: "3.12"
-          - airflow-version: "3.1.8"
-            python-version: "3.12"
-          - airflow-version: "3.2.2"
-            python-version: "3.12"
-          - airflow-version: "3.3.2"
-            python-version: "3.12"
-          - airflow-version: "3.4.0"
-            python-version: "3.12"
-
-    env:
-      AIRFLOW_MAJOR_VERSION: "3"
-      AIRFLOW_HOME: /home/runner/work/airflow-exporter/airflow-exporter/tests
-
+        include: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     steps:
-    - uses: actions/checkout@v1
-    - uses: actions/setup-python@v2
-      with:
-        python-version: ${{ matrix.python-version }}
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # hatch-vcs needs tags for the version
 
-    - name: Install Airflow
-      run: pip install "apache-airflow == ${{ matrix.airflow-version }}" wtforms --constraint https://raw.githubusercontent.com/apache/airflow/constraints-${{ matrix.airflow-version }}/constraints-${{ matrix.python-version }}.txt
+      - uses: cachix/install-nix-action@v31
 
-    - name: Install airflow-exporter
-      run: pip install .
-
-    - name: Init Airflow DB
-      run: |
-        airflow db migrate
-
-    - name: Prepare DAG statuses
-      run: | 
-        pwd
-        ls /home/runner/work/airflow-exporter/airflow-exporter/tests/dags
-        airflow dag-processor -n 1
-
-        airflow dags list
-
-        airflow dags unpause dummy_dag
-        airflow dags unpause slow_dag
-
-        airflow dags trigger dummy_dag
-
-        airflow dag-processor -n 1
-
-        airflow dags list
-
-    - run: pip install requests
-
-    - name: Wait for Airflow and query metrics
-      run: |
-        airflow api-server &
-
-        python tests/test_metrics_up.py
+      - name: End-to-end test
+        run: nix run .#e2e -- ${{ matrix.airflow }} ${{ matrix.python }}

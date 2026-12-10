@@ -1,0 +1,7 @@
+{
+  "recommendations": [
+    "mkhl.direnv",
+    "ms-python.python",
+    "ms-python.mypy-type-checker"
+  ]
+}
