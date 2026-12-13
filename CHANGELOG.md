@@ -1,6 +1,12 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 1.8.1
+
+- Fix `airflow_dag_run_duration` losing whole days on Postgres (use
+  `total_seconds()` instead of `.seconds`) and returning empty/`NULL` on SQLite
+  (subtract two `julianday()` calls). Reported and suggested by Jeetu SK.
+
 ## 1.8.0
 
 - Select the latest DAG run for `airflow_dag_last_status` by `updated_at`
