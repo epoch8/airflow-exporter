@@ -1,0 +1,7 @@
+[
+  { "airflow": "3.0.6", "python": "3.9" },
+  { "airflow": "3.1.8", "python": "3.10" },
+  { "airflow": "3.2.2", "python": "3.10" },
+  { "airflow": "3.3.2", "python": "3.10" },
+  { "airflow": "3.4.0", "python": "3.11" }
+]
