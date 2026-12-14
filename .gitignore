@@ -12,9 +12,15 @@ dist/
 build/
 *.egg-info
 .venv/
-.mypy_cache/
+.ruff_cache/
 pythonenv*/
 .venv/
 
 *.pid
 uv.lock
+
+# per-Airflow-version dev envs (ci/af.sh, nix develop)
+.envs/
+.direnv/
+.envrc.local
+result

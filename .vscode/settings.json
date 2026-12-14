@@ -1,0 +1,7 @@
+{
+  // .envs/current is pointed at the active Airflow version by .envrc (direnv).
+  "python.defaultInterpreterPath": "${workspaceFolder}/.envs/current/venv/bin/python",
+  "ty.importStrategy": "fromEnvironment",
+  "ruff.importStrategy": "fromEnvironment",
+  "python.terminal.activateEnvironment": false
+}
