@@ -422,7 +422,10 @@ metrics_router = APIRouter()
 @metrics_router.get("/", include_in_schema=False)
 @metrics_router.get("", include_in_schema=False)
 async def metrics():
-    return Response(generate_latest(), media_type="text/plain")
+    try:
+        return Response(generate_latest(), media_type="text/plain")
+    finally:
+        Session.remove()  # type: ignore
 
 fastapi_app.include_router(metrics_router, prefix="/metrics")
 
