@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
-from airflow import DAG
-from airflow.operators.empty import EmptyOperator as DummyOperator
+
+from airflow.providers.standard.operators.empty import EmptyOperator as DummyOperator
+from airflow.sdk import DAG
 
 default_args = {
     'owner': 'owner',
@@ -16,7 +17,7 @@ dag = DAG(
     dag_id='dummy_dag',
     default_args=default_args,
     catchup=False,
-    params={
+    params={  # ty: ignore[invalid-argument-type]
         'labels': {
             'env': 'test',
             'label1': 'value1',

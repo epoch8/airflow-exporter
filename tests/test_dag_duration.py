@@ -3,11 +3,10 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import create_engine  # type: ignore
-from sqlalchemy.orm import sessionmaker  # type: ignore
-
 from airflow.models import DagModel, DagRun
 from airflow.utils.state import DagRunState
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
 from airflow_exporter import prometheus_exporter as pe
 
@@ -16,7 +15,9 @@ def _make_mock_session(driver: str, rows: list[SimpleNamespace]) -> MagicMock:
     session = MagicMock()
     session.get_bind.return_value.dialect.driver = driver
     query = session.query.return_value
-    query.group_by.return_value.filter.return_value.join.return_value.all.return_value = rows
+    (
+        query.group_by.return_value.filter.return_value.join.return_value.all.return_value
+    ) = rows
     return session
 
 
@@ -62,7 +63,9 @@ def test_get_dag_duration_info_sqlite_computes_duration() -> None:
         now = datetime.now(timezone.utc)
         start_25h_ago = now - timedelta(hours=25)
 
-        session.add(DagModel(dag_id="sqlite_dag", is_stale=False, bundle_name="dags-folder"))
+        session.add(
+            DagModel(dag_id="sqlite_dag", is_stale=False, bundle_name="dags-folder")
+        )
         dag_run = DagRun(
             dag_id="sqlite_dag",
             run_id="manual__1",
@@ -70,7 +73,7 @@ def test_get_dag_duration_info_sqlite_computes_duration() -> None:
             start_date=start_25h_ago,
             run_type="manual",
         )
-        dag_run.log_template_id = 1
+        dag_run.log_template_id = 1  # ty: ignore[invalid-assignment]
         session.add(dag_run)
         session.commit()
 
