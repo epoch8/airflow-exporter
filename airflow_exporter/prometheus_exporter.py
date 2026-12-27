@@ -9,7 +9,7 @@ from airflow.models import DagModel, DagRun, TaskInstance
 from airflow.models.serialized_dag import SerializedDagModel
 from airflow.plugins_manager import AirflowPlugin
 from airflow.serialization.serialized_objects import BaseSerialization
-from airflow.settings import Session
+from airflow.utils.session import create_session
 from airflow.utils.state import State
 
 # Support for airflow 3.X using a local fastapi app
@@ -22,8 +22,10 @@ from prometheus_client.core import GaugeMetricFamily, Metric
 from prometheus_client.registry import Collector
 from prometheus_client.samples import Sample
 from sqlalchemy import func, text  # type: ignore
+from sqlalchemy.orm import Session  # type: ignore
 
 log = logging.getLogger(__name__)
+
 
 @dataclass
 class DagStatusInfo:
@@ -34,14 +36,12 @@ class DagStatusInfo:
     owner: str
 
 
-def get_dag_status_info() -> List[DagStatusInfo]:
+def get_dag_status_info(session: Session) -> List[DagStatusInfo]:
     """get dag info
     :return dag_info
     """
-    assert Session is not None
-
     dag_status_query = (
-        Session.query(  # type: ignore
+        session.query(
             DagRun.dag_id, DagRun.state, func.count(DagRun.state).label("cnt")
         )
         .group_by(DagRun.dag_id, DagRun.state)
@@ -49,7 +49,7 @@ def get_dag_status_info() -> List[DagStatusInfo]:
     )
 
     sql_res = (
-        Session.query(  # type: ignore
+        session.query(
             dag_status_query.c.dag_id,
             dag_status_query.c.state,
             dag_status_query.c.cnt,
@@ -69,13 +69,11 @@ def get_dag_status_info() -> List[DagStatusInfo]:
     return res
 
 
-def get_last_dagrun_info() -> List[DagStatusInfo]:
+def get_last_dagrun_info(session: Session) -> List[DagStatusInfo]:
     """get last_dagrun info
     :return last_dagrun_info
     """
-    assert Session is not None
-
-    last_dagrun_query = Session.query(  # type: ignore
+    last_dagrun_query = session.query(
         DagRun.dag_id,
         DagRun.state,
         func.row_number()
@@ -84,7 +82,7 @@ def get_last_dagrun_info() -> List[DagStatusInfo]:
     ).subquery()
 
     sql_res = (
-        Session.query(  # type: ignore
+        session.query(
             last_dagrun_query.c.dag_id,
             last_dagrun_query.c.state,
             last_dagrun_query.c.row_number,
@@ -113,14 +111,12 @@ class TaskStatusInfo:
     owner: str
 
 
-def get_task_status_info() -> List[TaskStatusInfo]:
+def get_task_status_info(session: Session) -> List[TaskStatusInfo]:
     """get task info
     :return task_info
     """
-    assert Session is not None
-
     task_status_query = (
-        Session.query(  # type: ignore
+        session.query(
             TaskInstance.dag_id,
             TaskInstance.task_id,
             TaskInstance.state,
@@ -131,7 +127,7 @@ def get_task_status_info() -> List[TaskStatusInfo]:
     )
 
     sql_res = (
-        Session.query(  # type: ignore
+        session.query(
             task_status_query.c.dag_id,
             task_status_query.c.task_id,
             task_status_query.c.state,
@@ -164,13 +160,11 @@ class DagDurationInfo:
     duration: float
 
 
-def get_dag_duration_info() -> List[DagDurationInfo]:
+def get_dag_duration_info(session: Session) -> List[DagDurationInfo]:
     """get duration of currently running DagRuns
     :return dag_info
     """
-    assert Session is not None
-
-    driver = Session.bind.driver  # type: ignore
+    driver = session.get_bind().dialect.driver
     durations = {
         "pysqlite": (
             func.julianday(func.current_timestamp()) - func.julianday(DagRun.start_date)
@@ -188,7 +182,7 @@ def get_dag_duration_info() -> List[DagDurationInfo]:
     duration = durations.get(driver, durations["default"])
 
     sql_res = (
-        Session.query(  # type: ignore
+        session.query(
             DagRun.dag_id, func.max(duration).label("duration")
         )
         .group_by(DagRun.dag_id)
@@ -238,14 +232,12 @@ def _extract_labels(serialized_data: Any) -> Dict[str, str]:
     return labels
 
 
-def get_all_dag_labels() -> Dict[str, Dict[str, str]]:
+def get_all_dag_labels(session: Session) -> Dict[str, Dict[str, str]]:
     """get labels of all active dags
     :return labels by dag_id
     """
-    assert Session is not None
-
     latest_created_query = (
-        Session.query(  # type: ignore
+        session.query(
             SerializedDagModel.dag_id,
             func.max(SerializedDagModel.created_at).label("created_at"),
         )
@@ -254,7 +246,7 @@ def get_all_dag_labels() -> Dict[str, Dict[str, str]]:
     )
 
     latest_versions = (
-        Session.query(  # type: ignore
+        session.query(
             SerializedDagModel.id,
             SerializedDagModel.dag_id,
             SerializedDagModel.dag_hash,
@@ -277,7 +269,7 @@ def get_all_dag_labels() -> Dict[str, Dict[str, str]]:
 
     for start in range(0, len(changed_ids), DAG_LABELS_BATCH_SIZE):
         sql_res = (
-            Session.query(  # type: ignore
+            session.query(
                 SerializedDagModel.dag_id,
                 SerializedDagModel.dag_hash,
                 SerializedDagModel._data,
@@ -313,11 +305,14 @@ class MetricsCollector(Collector):
 
     def collect(self) -> Generator[Metric, None, None]:
         """collect metrics"""
+        with create_session(scoped=False) as session:
+            labels_by_dag_id = get_all_dag_labels(session)
+            dag_info = get_dag_status_info(session)
+            last_dagrun_info = get_last_dagrun_info(session)
+            dag_duration_info = get_dag_duration_info(session)
+            task_status_info = get_task_status_info(session)
 
-        # Dag Metrics and collect all labels
-        labels_by_dag_id = get_all_dag_labels()
-        dag_info = get_dag_status_info()
-
+        # Dag Metrics
         dag_status_metric = GaugeMetricFamily(
             "airflow_dag_status",
             "Shows the number of dag starts with this status",
@@ -342,8 +337,6 @@ class MetricsCollector(Collector):
         yield dag_status_metric
 
         # Last DagRun Metrics
-        last_dagrun_info = get_last_dagrun_info()
-
         dag_last_status_metric = GaugeMetricFamily(
             "airflow_dag_last_status",
             "Shows the status of last dagrun",
@@ -374,7 +367,7 @@ class MetricsCollector(Collector):
             "Maximum duration of currently running dag_runs for each DAG in seconds",
             labels=["dag_id"],
         )
-        for dag_duration in get_dag_duration_info():
+        for dag_duration in dag_duration_info:
             labels = labels_by_dag_id.get(dag_duration.dag_id, {})
 
             _add_gauge_metric(
@@ -393,7 +386,7 @@ class MetricsCollector(Collector):
         )
 
         for dag_id, tasks in itertools.groupby(
-            get_task_status_info(), lambda x: x.dag_id
+            task_status_info, lambda x: x.dag_id
         ):
             labels = labels_by_dag_id.get(dag_id, {})
 
