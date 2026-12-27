@@ -1,5 +1,6 @@
-import asyncio
+import inspect
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import Any
 
@@ -92,7 +93,11 @@ def test_collect_rolls_back_and_closes_session_on_error(
         engine.dispose()
 
 
-def test_metrics_endpoint_closes_session(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_metrics_endpoint_is_sync_and_closes_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert not inspect.iscoroutinefunction(pe.metrics)
+
     engine, counts = _make_tracked_engine()
     factory = sessionmaker(
         bind=engine, autocommit=False, autoflush=False, expire_on_commit=False
@@ -110,11 +115,50 @@ def test_metrics_endpoint_closes_session(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(pe, "get_task_status_info", lambda s: stub_query(s, []))
 
     try:
-        response = asyncio.run(pe.metrics())
+        response = pe.metrics()
         assert response.status_code == 200
         assert counts["checkout"] == 1
         assert counts["checkin"] == 1
         assert counts["commit"] == 1
+    finally:
+        engine.dispose()
+
+
+def test_concurrent_metrics_scrapes_close_all_sessions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}
+    )
+    counts = {"checkout": 0, "checkin": 0, "commit": 0}
+    for ev in list(counts):
+        event.listens_for(engine, ev)(
+            lambda *_args, _ev=ev: counts.__setitem__(_ev, counts[_ev] + 1)
+        )
+
+    factory = sessionmaker(
+        bind=engine, autocommit=False, autoflush=False, expire_on_commit=False
+    )
+    monkeypatch.setattr(settings, "NonScopedSession", factory)
+
+    def stub_query(session: Session, result: Any) -> Any:
+        session.execute(text("SELECT 1")).scalar()
+        return result
+
+    monkeypatch.setattr(pe, "get_all_dag_labels", lambda s: stub_query(s, {}))
+    monkeypatch.setattr(pe, "get_dag_status_info", lambda s: stub_query(s, []))
+    monkeypatch.setattr(pe, "get_last_dagrun_info", lambda s: stub_query(s, []))
+    monkeypatch.setattr(pe, "get_dag_duration_info", lambda s: stub_query(s, []))
+    monkeypatch.setattr(pe, "get_task_status_info", lambda s: stub_query(s, []))
+
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            responses = list(pool.map(lambda _: pe.metrics(), range(8)))
+
+        assert all(r.status_code == 200 for r in responses)
+        assert counts["checkout"] == 8
+        assert counts["checkin"] == 8
+        assert counts["commit"] == 8
     finally:
         engine.dispose()
 
