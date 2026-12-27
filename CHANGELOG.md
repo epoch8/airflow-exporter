@@ -1,6 +1,14 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## 2.2.2
+
+- Fix leaked DB sessions/transactions on `/admin/metrics/` scrapes in Airflow 3
+  (which could leave connections `idle in transaction` and block
+  `airflow db migrate`): switch from the global scoped session to
+  `create_session(scoped=False)`. Reported and originally proposed in
+  [#156](https://github.com/epoch8/airflow-exporter/pull/156) by @Aakcht.
+
 ## 2.2.1
 
 - Fix `airflow_dag_run_duration` losing whole days on Postgres (use
