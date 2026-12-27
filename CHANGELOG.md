@@ -1,8 +1,12 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## 2.2.3
 
+- Make `/admin/metrics/` a synchronous FastAPI endpoint (avoiding blocking the
+  asyncio event loop during SQLAlchemy queries) and guard the DAG labels cache
+  with a lock for concurrent scrapes
+  [#158](https://github.com/epoch8/airflow-exporter/pull/158)
 - Switch type checker from `mypy` to `ty`, add `ruff` linting, and modernize
   codebase to Python 3.9 standards
 

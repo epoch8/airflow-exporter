@@ -1,6 +1,7 @@
 import itertools
 import json
 import logging
+import threading
 import zlib
 from collections.abc import Generator
 from dataclasses import dataclass
@@ -227,6 +228,7 @@ DAG_LABELS_BATCH_SIZE = 50
 # dag_id -> (dag_hash, labels), so a Dag is only decoded again
 # when its serialized version changes
 _dag_labels_cache: dict[str, tuple[str, dict[str, str]]] = {}
+_dag_labels_cache_lock = threading.Lock()
 
 
 def _extract_labels(serialized_data: Any) -> dict[str, str]:
@@ -279,13 +281,15 @@ def get_all_dag_labels(session: Session) -> dict[str, dict[str, str]]:
         .all()
     )
 
-    changed_ids = [
-        i.id
-        for i in latest_versions
-        if i.dag_id not in _dag_labels_cache
-        or _dag_labels_cache[i.dag_id][0] != i.dag_hash
-    ]
+    with _dag_labels_cache_lock:
+        changed_ids = [
+            i.id
+            for i in latest_versions
+            if i.dag_id not in _dag_labels_cache
+            or _dag_labels_cache[i.dag_id][0] != i.dag_hash
+        ]
 
+    updates: dict[str, tuple[str, dict[str, str]]] = {}
     for start in range(0, len(changed_ids), DAG_LABELS_BATCH_SIZE):
         batch_ids = changed_ids[start : start + DAG_LABELS_BATCH_SIZE]
         sql_res = (
@@ -303,14 +307,16 @@ def get_all_dag_labels(session: Session) -> dict[str, dict[str, str]]:
             if data_compressed:
                 data = json.loads(zlib.decompress(data_compressed))
 
-            _dag_labels_cache[dag_id] = (dag_hash, _extract_labels(data))
+            updates[dag_id] = (dag_hash, _extract_labels(data))
 
     active_dag_ids = {i.dag_id for i in latest_versions}
-    for dag_id in list(_dag_labels_cache):
-        if dag_id not in active_dag_ids:
-            del _dag_labels_cache[dag_id]
+    with _dag_labels_cache_lock:
+        _dag_labels_cache.update(updates)
+        for dag_id in list(_dag_labels_cache):
+            if dag_id not in active_dag_ids:
+                _dag_labels_cache.pop(dag_id, None)
 
-    return {dag_id: labels for dag_id, (_, labels) in _dag_labels_cache.items()}
+        return {dag_id: labels for dag_id, (_, labels) in _dag_labels_cache.items()}
 
 
 def _add_gauge_metric(metric, labels, value):
@@ -434,7 +440,7 @@ metrics_router = APIRouter()
 
 @metrics_router.get("/", include_in_schema=False)
 @metrics_router.get("", include_in_schema=False)
-async def metrics():
+def metrics():
     return Response(generate_latest(), media_type="text/plain")
 
 fastapi_app.include_router(metrics_router, prefix="/metrics")
