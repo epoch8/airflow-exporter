@@ -18,3 +18,9 @@ pythonenv*/
 
 *.pid
 uv.lock
+
+# per-Airflow-version dev envs (ci/af.sh, nix develop)
+.envs/
+.direnv/
+.envrc.local
+result
